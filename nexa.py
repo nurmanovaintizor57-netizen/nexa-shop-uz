@@ -407,9 +407,6 @@ async def addp_4(msg: types.Message, state: FSMContext):
     await state.set_state(AddProd.desc)
     await msg.answer("Tavsif yozing:")
 
-
-@dp.message(AddProd.desc)
-async def addp_5(msg: types.Message, state: FSMContext):
 @dp.message(AddProd.desc)
 async def addp_5(msg: types.Message, state: FSMContext):
     await state.update_data(desc=msg.text)
