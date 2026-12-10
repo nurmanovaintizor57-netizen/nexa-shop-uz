@@ -171,12 +171,12 @@ def get_users_count():
     return count
 
 # ================= MINI APP (HTML + CSS + JS) =================
-MINI_APP_HTML = """<!DOCTYPE html>
+MINI_APP_HTML = '''<!DOCTYPE html>
 <html lang="uz">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>NexaStore | Donat & Avto-Do'kon</title>
+    <title>NexaStore</title>
     <script src="https://telegram.org"></script>
     <style>
         :root {
@@ -187,7 +187,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
             --hint: #94a3b8;
             --accent: linear-gradient(135deg, #3b82f6, #8b5cf6);
         }
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
         body { background: var(--bg); color: var(--text); padding: 14px; padding-bottom: 50px; }
         .header {
             text-align: center;
@@ -285,4 +285,4 @@ MINI_APP_HTML = """<!DOCTYPE html>
 <body>
     <div class="header">
         <h1>NEXASTORE</h1>
-
+ 
