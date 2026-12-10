@@ -18,9 +18,9 @@ from aiogram.types import (
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9026076332:AAG5gnJsmGPg6_Pgv9bT9PuzIVWRktCOk04")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "7992918113"))
-WEBAPP_URL = os.getenv("RENDER_EXTERNAL_URL", "https://onrender.com")
+WEBAPP_URL = "https://" + "nexa-shop-uz" + ".onrender.com"
 PORT = int(os.getenv("PORT", 8080))
-ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "uzs_294")
+ADMIN_USERNAME = "uzs_294"
 CARD_NUMBER = os.getenv("CARD_NUMBER", "8600 0000 0000 0000")
 CARD_HOLDER = os.getenv("CARD_HOLDER", "NEXASTORE ADMIN")
 STAR_RATE_UZS = int(os.getenv("STAR_RATE_UZS", "300"))
