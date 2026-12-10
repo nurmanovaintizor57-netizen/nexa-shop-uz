@@ -410,4 +410,84 @@ async def addp_4(msg: types.Message, state: FSMContext):
 
 @dp.message(AddProd.desc)
 async def addp_5(msg: types.Message, state: FSMContext):
+@dp.message(AddProd.desc)
+async def addp_5(msg: types.Message, state: FSMContext):
+    await state.update_data(desc=msg.text)
+    await state.set_state(AddProd.price)
+    await msg.answer("Narxini Stars da yozing (raqam):")
+
+
+@dp.message(AddProd.price)
+async def addp_6(msg: types.Message, state: FSMContext):
+    await state.update_data(price=int(msg.text))
+    await state.set_state(AddProd.img)
+    await msg.answer("Rasm URL yuboring (yoki - yozing):")
+
+
+@dp.message(AddProd.img)
+async def addp_7(msg: types.Message, state: FSMContext):
+    img = "https://flaticon.com" if msg.text == "-" else msg.text
+    await state.update_data(img=img)
+    await state.set_state(AddProd.secret)
+    await msg.answer("Maxfiy kod yoki mijozga beriladigan savolni yozing:")
+
+
+@dp.message(AddProd.secret)
+async def addp_8(msg: types.Message, state: FSMContext):
+    d = await state.get_data()
+    add_product_db(d["cat"], d["name"], d["desc"], d["price"], d["img"], d["dtype"], msg.text)
+    await state.clear()
+    await msg.answer("✅ Qo'shildi!", reply_markup=menu_kb(msg.from_user.id))
+
+
+@dp.callback_query(F.data == "delp")
+async def delp_list(cb: types.CallbackQuery):
+    prods = get_all_products()
+    kb = [[InlineKeyboardButton(text=f"❌ {p['name']}", callback_data=f"rm_{p['id']}")] for p in prods]
+    kb.append([InlineKeyboardButton(text="🔙 Orqaga", callback_data="adm")])
+    await cb.message.edit_text("O'chirish uchun tanlang:", reply_markup=InlineKeyboardMarkup(inline_keyboard=kb))
+
+
+@dp.callback_query(F.data.startswith("rm_"))
+async def delp_ok(cb: types.CallbackQuery):
+    parts = cb.data.split("_")
+    delete_product_db(int(parts[1]))
+    await cb.answer("O'chirildi!")
+    await delp_list(cb)
+
+
+async def idx_page(req):
+    prods = get_all_products()
+    return web.Response(text=get_html(json.dumps(prods), STAR_RATE_UZS), content_type="text/html")
+
+
+async def inv_api(req):
+    data = await req.json()
+    p = get_product(int(data["product_id"]))
+    link = await bot.create_invoice_link(
+        title=p["name"],
+        description=p["desc"],
+        payload=str(p["id"]),
+        provider_token="",
+        currency="XTR",
+        prices=[LabeledPrice(label=p["name"], amount=p["price_stars"])],
+    )
+    return web.json_response({"invoice_link": link})
+
+
+async def main():
+    init_db()
+    app = web.Application()
+    app.router.add_get("/", idx_page)
+    app.router.add_post("/create-invoice", inv_api)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "0.0.0.0", PORT).start()
+    logging.info("NexaStore ishga tushdi!")
+    await bot.delete_webhook(drop_pending_updates=True)
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
 
