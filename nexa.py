@@ -190,7 +190,7 @@ def menu_kb(uid: int):
         [InlineKeyboardButton(text="🛍 NexaStore Do'konini ochish", web_app=WebAppInfo(url=WEBAPP_URL))],
         [
             InlineKeyboardButton(text="📦 Katalog (Botda)", callback_data="cat_all"),
-            InlineKeyboardButton(text="👨‍💻 Admin", url=f"https://t.me{ADMIN_USERNAME}"),
+            InlineKeyboardButton(text="👨‍💻 Admin", url="tg://user?id=7992918113"),
         ],
     ]
     if uid == ADMIN_ID:
