@@ -115,16 +115,14 @@ def get_users_count():
     cnt = c.fetchone()[0]
     conn.close()
     return cnt
-
-
 def get_html(products_json: str, rate: int) -> str:
-    tag_open = chr(60) + "script"
-    tag_close = chr(60) + "/script" + chr(62)
+    s1 = chr(60) + "script"
+    s2 = chr(60) + "/script" + chr(62)
     parts = [
         "<!DOCTYPE html><html lang='uz'><head><meta charset='UTF-8'>",
         "<meta name='viewport' content='width=device-width,initial-scale=1.0,user-scalable=no'>",
         "<title>NexaStore</title>",
-        tag_open + " src='https://telegram.org'>" + tag_close,
+        s1 + " src='https://telegram.org'>" + s2,
         "<style>",
         "body{background:#0b0f19;color:#f8fafc;font-family:sans-serif;padding:14px;margin:0}",
         ".hdr{text-align:center;padding:14px;background:#131b2e;border-radius:16px;margin-bottom:14px;border:1px solid #1e293b}",
@@ -149,7 +147,7 @@ def get_html(products_json: str, rate: int) -> str:
         "<div class='tab' onclick=\"fCat('games',this)\">Free Fire</div>",
         "<div class='tab' onclick=\"fCat('other',this)\">Akkauntlar</div>",
         "</div><div class='grid' id='list'></div>",
-        tag_open + ">",
+        s1 + ">",
         "const tg=window.Telegram.WebApp;tg.expand();tg.ready();",
         "const prods=" + products_json + ";const rate=" + str(rate) + ";",
         "const box=document.getElementById('list');",
@@ -161,11 +159,9 @@ def get_html(products_json: str, rate: int) -> str:
         "show('all');",
         "async function stars(id,b){b.disabled=true;try{const r=await fetch('/create-invoice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({product_id:id})});const d=await r.json();if(d.invoice_link){tg.openInvoice(d.invoice_link,s=>{b.disabled=false;if(s==='paid')tg.close();});}else{tg.showAlert('Xatolik');b.disabled=false;}}catch(e){b.disabled=false;}}",
         "function card(id){tg.sendData(JSON.stringify({action:'card_pay',product_id:id}));}",
-        tag_close + "</body></html>",
+        s2 + "</body></html>",
     ]
     return "\n".join(parts)
-
-
 class AddProd(StatesGroup):
     cat = State()
     dtype = State()
@@ -218,4 +214,200 @@ async def cmd_start(msg: types.Message, state: FSMContext):
 async def show_cat(cb: types.CallbackQuery):
     prods = get_all_products()
     kb = [[InlineKeyboardButton(text=f"{p['name']} — ⭐ {p['price_stars']}", callback_data=f"vp_{p['id']}")] for p in prods]
+    kb.append([InlineKeyboardButton(text="🔙 Orqaga", callback_data="home")])
+    await cb.message.edit_text("📦 <b>Mahsulotlar:</b>", reply_markup=InlineKeyboardMarkup(inline_keyboard=kb), parse_mode="HTML")
+
+
+@dp.callback_query(F.data.startswith("vp_"))
+async def view_prod(cb: types.CallbackQuery):
+    pid = int(cb.data.split("_")[1])
+    p = get_product(pid)
+    if not p:
+        return
+    uzs = p["price_stars"] * STAR_RATE_UZS
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"⭐ Stars ({p['price_stars']} ⭐)", callback_data=f"ps_{p['id']}")],
+        [InlineKeyboardButton(text=f"💳 Karta ({uzs:,} so'm)", callback_data=f"pc_{p['id']}")],
+        [InlineKeyboardButton(text="🔙 Orqaga", callback_data="cat_all")],
+    ])
+    await cb.message.edit_text(f"📦 <b>{p['name']}</b>\n\n{p['desc']}\n💰 Narxi: {p['price_stars']} ⭐ / {uzs:,} so'm", reply_markup=kb, parse_mode="HTML")
+
+
+@dp.callback_query(F.data == "home")
+async def go_home(cb: types.CallbackQuery):
+    await cb.message.edit_text("🏠 <b>Asosiy menyu:</b>", reply_markup=menu_kb(cb.from_user.id), parse_mode="HTML")
+
+
+@dp.callback_query(F.data.startswith("ps_"))
+async def pay_stars(cb: types.CallbackQuery):
+    pid = int(cb.data.split("_")[1])
+    p = get_product(pid)
+    if not p:
+        return
+    await bot.send_invoice(
+        chat_id=cb.from_user.id,
+        title=p["name"],
+        description=p["desc"],
+        payload=str(p["id"]),
+        provider_token="",
+        currency="XTR",
+        prices=[LabeledPrice(label=p["name"], amount=p["price_stars"])],
+    )
+    await cb.answer()
+
+
+@dp.pre_checkout_query()
+async def pre_chk(q: PreCheckoutQuery):
+    await bot.answer_pre_checkout_query(q.id, ok=True)
+
+
+@dp.message(F.successful_payment)
+async def paid_stars(msg: types.Message, state: FSMContext):
+    pay = msg.successful_payment
+    pid = int(pay.invoice_payload)
+    p = get_product(pid)
+    if not p:
+        return
+    if p["delivery_type"] == "auto":
+        await msg.answer(f"✅ <b>To'lov qabul qilindi!</b>\n📦 {p['name']}\n🔑 <code>{p['secret_data']}</code>", parse_mode="HTML")
+    else:
+        await state.set_state(DonateInput.target)
+        await state.update_data(pid=pid, method=f"⭐ {pay.total_amount} Stars")
+        await msg.answer(f"✅ <b>To'lov qabul qilindi!</b>\n📦 {p['name']}\n✍️ <b>{p['secret_data']}</b>", parse_mode="HTML")
+
+
+@dp.message(DonateInput.target)
+async def got_target(msg: types.Message, state: FSMContext):
+    d = await state.get_data()
+    pid = d.get("pid")
+    p = get_product(pid)
+    await state.clear()
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="✅ Bajarildi", callback_data=f"okd_{msg.from_user.id}_{pid}")]])
+    await bot.send_message(ADMIN_ID, f"🔥 <b>Yangi buyurtma!</b>\n👤 {msg.from_user.full_name} ({msg.from_user.id})\n📦 {p['name']}\n🎯 Manzil: <code>{msg.text}</code>\n💳 {d.get('method')}", reply_markup=kb, parse_mode="HTML")
+    await msg.answer("🚀 <b>Buyurtmangiz qabul qilindi!</b> 5-15 daqiqada tushiriladi.", reply_markup=menu_kb(msg.from_user.id), parse_mode="HTML")
+
+
+@dp.callback_query(F.data.startswith("okd_"))
+async def done_don(cb: types.CallbackQuery):
+    if cb.from_user.id != ADMIN_ID:
+        return
+    parts = cb.data.split("_")
+    uid = int(parts[1])
+    await bot.send_message(uid, "🎉 <b>Buyurtmangiz bajarildi!</b> Tekshirib ko'rishingiz mumkin.", parse_mode="HTML")
+    await cb.message.edit_text(cb.message.text + "\n\n✅ BAJARILDI", parse_mode="HTML")
+
+
+@dp.message(F.web_app_data)
+async def webapp_msg(msg: types.Message, state: FSMContext):
+    data = json.loads(msg.web_app_data.data)
+    if data.get("action") == "card_pay":
+        await start_card(msg, state, int(data["product_id"]))
+
+
+@dp.callback_query(F.data.startswith("pc_"))
+async def cb_card(cb: types.CallbackQuery, state: FSMContext):
+    pid = int(cb.data.split("_")[1])
+    await cb.message.delete()
+    await start_card(cb.message, state, pid)
+
+
+async def start_card(msg: types.Message, state: FSMContext, pid: int):
+    p = get_product(pid)
+    if not p:
+        return
+    uzs = p["price_stars"] * STAR_RATE_UZS
+    await state.set_state(CardPay.receipt)
+    await state.update_data(pid=pid)
+    await msg.answer(f"💳 <b>Karta orqali to'lov</b>\n📦 {p['name']}\n💵 Summa: {uzs:,} so'm\n🏦 Karta: <code>{CARD_NUMBER}</code> ({CARD_HOLDER})\n\n📸 Chek rasmini yuboring:", parse_mode="HTML")
+
+
+@dp.message(CardPay.receipt, F.photo)
+async def got_receipt(msg: types.Message, state: FSMContext):
+    d = await state.get_data()
+    pid = d.get("pid")
+    p = get_product(pid)
+    await state.clear()
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ Tasdiqlash", callback_data=f"app_{msg.from_user.id}_{pid}"),
+        InlineKeyboardButton(text="❌ Rad etish", callback_data=f"rej_{msg.from_user.id}"),
+    ]])
+    await bot.send_photo(ADMIN_ID, msg.photo[-1].file_id, caption=f"💳 Chek: {p['name']}\n👤 {msg.from_user.full_name} ({msg.from_user.id})", reply_markup=kb, parse_mode="HTML")
+    await msg.answer("⏳ Chek adminga yuborildi, kuting...")
+
+
+@dp.callback_query(F.data.startswith("app_"))
+async def app_pay(cb: types.CallbackQuery):
+    if cb.from_user.id != ADMIN_ID:
+        return
+    parts = cb.data.split("_")
+    uid, pid = int(parts[1]), int(parts[2])
+    p = get_product(pid)
+    if p["delivery_type"] == "auto":
+        await bot.send_message(uid, f"✅ <b>Tasdiqlandi!</b>\n🔑 <code>{p['secret_data']}</code>", parse_mode="HTML")
+    else:
+        st = dp.fsm.get_context(bot=bot, chat_id=uid, user_id=uid)
+        await st.set_state(DonateInput.target)
+        await st.update_data(pid=pid, method="💳 Karta orqali")
+        await bot.send_message(uid, f"✅ <b>To'lov tasdiqlandi!</b>\n✍️ <b>{p['secret_data']}</b>", parse_mode="HTML")
+    await cb.message.edit_caption(caption=cb.message.caption + "\n✅ TASDIQLANDI")
+
+
+@dp.callback_query(F.data.startswith("rej_"))
+async def rej_pay(cb: types.CallbackQuery):
+    if cb.from_user.id != ADMIN_ID:
+        return
+    uid = int(cb.data.split("_")[1])
+    await bot.send_message(uid, "❌ To'lov rad etildi.")
+    await cb.message.edit_caption(caption=cb.message.caption + "\n❌ RAD ETILDI")
+
+
+@dp.callback_query(F.data == "adm")
+async def adm_panel(cb: types.CallbackQuery):
+    if cb.from_user.id != ADMIN_ID:
+        return
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="➕ Tovar qo'shish", callback_data="addp")],
+        [InlineKeyboardButton(text="🗑 Tovar o'chirish", callback_data="delp")],
+        [InlineKeyboardButton(text="🔙 Orqaga", callback_data="home")],
+    ])
+    await cb.message.edit_text(f"⚙️ <b>Admin Panel</b>\n👥 Userlar: {get_users_count()}", reply_markup=kb, parse_mode="HTML")
+
+
+@dp.callback_query(F.data == "addp")
+async def addp_1(cb: types.CallbackQuery, state: FSMContext):
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="PUBG UC", callback_data="c_pubg"), InlineKeyboardButton(text="TG Premium", callback_data="c_premium")],
+        [InlineKeyboardButton(text="Free Fire", callback_data="c_games"), InlineKeyboardButton(text="Akkaunt", callback_data="c_other")],
+    ])
+    await state.set_state(AddProd.cat)
+    await cb.message.edit_text("Kategoriyani tanlang:", reply_markup=kb)
+
+
+@dp.callback_query(AddProd.cat, F.data.startswith("c_"))
+async def addp_2(cb: types.CallbackQuery, state: FSMContext):
+    await state.update_data(cat=cb.data.split("_")[1])
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Donat (ID so'raydi)", callback_data="t_donate")],
+        [InlineKeyboardButton(text="Avto (Kod beradi)", callback_data="t_auto")],
+    ])
+    await state.set_state(AddProd.dtype)
+    await cb.message.edit_text("Turini tanlang:", reply_markup=kb)
+
+
+@dp.callback_query(AddProd.dtype, F.data.startswith("t_"))
+async def addp_3(cb: types.CallbackQuery, state: FSMContext):
+    await state.update_data(dtype=cb.data.split("_")[1])
+    await state.set_state(AddProd.name)
+    await cb.message.edit_text("Tovar nomini yozing:")
+
+
+@dp.message(AddProd.name)
+async def addp_4(msg: types.Message, state: FSMContext):
+    await state.update_data(name=msg.text)
+    await state.set_state(AddProd.desc)
+    await msg.answer("Tavsif yozing:")
+
+
+@dp.message(AddProd.desc)
+async def addp_5(msg: types.Message, state: FSMContext):
 
